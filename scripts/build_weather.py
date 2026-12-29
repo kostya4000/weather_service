@@ -90,11 +90,21 @@ def load_cities(path: Path):
     return cities
 
 
+def _retry_after_seconds(exc):
+    value = exc.headers.get("Retry-After") if exc.headers else None
+    if value:
+        try:
+            return max(1, int(float(value)))
+        except ValueError:
+            pass
+    return 60
+
+
 def fetch_batch(
     cities,
     api_url=DEFAULT_API_URL,
     timeout=60,
-    retries=3,
+    retries=5,
     delay=0.0,
 ):
     params = {
@@ -131,13 +141,25 @@ def fetch_batch(
             for item in payload:
                 if not isinstance(item, dict) or "current" not in item:
                     raise ValueError("Unexpected Open-Meteo response item")
-            if delay:
-                time.sleep(delay)
             return payload
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code == 429:
+                wait = _retry_after_seconds(exc) + 1
+            else:
+                wait = min(30, 2 ** attempt)
+            if attempt < retries:
+                print(
+                    f"  Batch attempt {attempt}/{retries} failed: HTTP {exc.code}; "
+                    f"retrying in {wait}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(wait)
         except Exception as exc:  # noqa: BLE001 - retried below
             last_error = exc
             if attempt < retries:
-                wait = min(10, 2 ** (attempt - 1))
+                wait = min(30, 2 ** attempt)
                 print(
                     f"  Batch attempt {attempt}/{retries} failed: {exc}; "
                     f"retrying in {wait}s",
@@ -314,10 +336,12 @@ def main():
         default=DEFAULT_API_URL,
         help="Open-Meteo forecast endpoint",
     )
-    parser.add_argument("--batch-size", type=int, default=100)
-    parser.add_argument("--delay", type=float, default=0.3)
-    parser.add_argument("--timeout", type=float, default=60.0)
-    parser.add_argument("--retries", type=int, default=3)
+    # Open-Meteo free tier allows up to 600 locations per minute. 600 + 517
+    # cities with a pause between batches stay within that limit.
+    parser.add_argument("--batch-size", type=int, default=600)
+    parser.add_argument("--delay", type=60.0, help="Pause between batches, seconds")
+    parser.add_argument("--timeout", type=float, default=90.0)
+    parser.add_argument("--retries", type=int, default=5)
     args = parser.parse_args()
 
     cities = load_cities(Path(args.cities))
@@ -345,6 +369,12 @@ def main():
             weather_by_id[city["id"]] = normalize_city_weather(
                 city, raw, generated_at
             )
+        if index < len(batches) and args.delay > 0:
+            print(
+                f"  Waiting {args.delay:.0f}s to respect Open-Meteo rate limit...",
+                flush=True,
+            )
+            time.sleep(args.delay)
 
     write_distribution(
         cities,
