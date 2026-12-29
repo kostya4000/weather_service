@@ -339,7 +339,7 @@ def main():
     # Open-Meteo free tier allows up to 600 locations per minute. 600 + 517
     # cities with a pause between batches stay within that limit.
     parser.add_argument("--batch-size", type=int, default=600)
-    parser.add_argument("--delay", type=60.0, help="Pause between batches, seconds")
+    parser.add_argument("--delay", type=float, default=60.0, help="Pause between batches, seconds")
     parser.add_argument("--timeout", type=float, default=90.0)
     parser.add_argument("--retries", type=int, default=5)
     args = parser.parse_args()
