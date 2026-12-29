@@ -1,0 +1,205 @@
+# Погода по городам России — статический сервис на GitHub Pages
+
+Сервис отдаёт текущую погоду и прогноз на сегодня/завтра для **1117 городов
+России** в виде статических JSON-файлов. Данные получаются с открытого API
+[Open-Meteo](https://open-meteo.com/) через GitHub Actions и публикуются на
+GitHub Pages без серверной части и API-ключей.
+
+- Сайт: **https://kostya4000.github.io/weather_service/**
+- API: **https://kostya4000.github.io/weather_service/api/v1/**
+- Обновление: каждые 30 минут (по расписанию GitHub Actions)
+- Города: `data/cities.json` (1117 городов, стабильные латинские `id`)
+
+> GitHub Pages отдаёт сайт только по HTTPS: HTTP-запросы получают
+> `301 Moved Permanently` на HTTPS. Для ESP8266 с обычным `WiFiClient`
+> без TLS напрямую не подойдёт — нужен HTTPS/BearSSL или прокси/локальный
+> сервер.
+
+## Как это работает
+
+```
+Open-Meteo API (мульти-локационный запрос)
+        ↓
+GitHub Actions (scripts/build_weather.py)
+        ↓
+статические файлы dist/
+  index.html, app.js, style.css, favicon.svg
+  api/v1/index.json
+  api/v1/cities/index.json
+  api/v1/weather/<city-id>.json
+        ↓
+GitHub Pages (artifact deploy)
+```
+
+Сборка проверяется офлайн-тестом `scripts/test_build.py` с mock-API, затем
+делается реальный запрос к Open-Meteo. Если Open-Meteo недоступен, workflow
+не публикует неполные данные — остаётся предыдущий успешный деплой.
+
+## API
+
+Базовый адрес:
+
+```
+https://kostya4000.github.io/weather_service
+```
+
+Все пути ниже относительны базового адреса.
+
+### Список городов
+
+```http
+GET /api/v1/cities/index.json
+```
+
+Возвращает JSON-массив из 1117 объектов:
+
+```json
+{
+  "id": "moskva",
+  "name": "Москва",
+  "region": "Москва",
+  "federal_district": "Центральный",
+  "latitude": 55.754047,
+  "longitude": 37.620405,
+  "population": 11514330
+}
+```
+
+`id` — стабильный латинский идентификатор для URL. У городов с одинаковыми
+названиями к базовому `id` добавляется регион, например:
+`kirov` (Кировская область) и `kirov-kaluzhskaya` (Калужская область),
+`sovetsk` (Калининградская область) и `sovetsk-kirovskaya`.
+
+### Погода города
+
+```http
+GET /api/v1/weather/<id>.json
+```
+
+Пример: `https://kostya4000.github.io/weather_service/api/v1/weather/moskva.json`
+
+```json
+{
+  "id": "moskva",
+  "city": "Москва",
+  "region": "Москва",
+  "federal_district": "Центральный",
+  "latitude": 55.754047,
+  "longitude": 37.620405,
+  "timezone": "Europe/Moscow",
+  "updated": "2026-12-29T17:45:00Z",
+  "current": {
+    "time": "2026-12-29T20:45",
+    "temperature": -3.2,
+    "feels_like": -6.4,
+    "humidity": 78,
+    "wind": 3.1,
+    "weather_code": 3,
+    "condition": "overcast"
+  },
+  "today": {
+    "date": "2026-12-29",
+    "temperature_min": -5.0,
+    "temperature_max": -1.0,
+    "precipitation_probability": 35,
+    "weather_code": 3,
+    "condition": "overcast"
+  },
+  "tomorrow": {
+    "date": "2026-12-30",
+    "temperature_min": -7.0,
+    "temperature_max": -2.0,
+    "precipitation_probability": 40,
+    "weather_code": 71,
+    "condition": "snow"
+  }
+}
+```
+
+Единицы: температура — °C, ветер — м/с, влажность и вероятность осадков — %.
+`condition` — строковый код состояния:
+
+`clear`, `mainly_clear`, `partly_cloudy`, `overcast`, `fog`, `drizzle`,
+`freezing_drizzle`, `rain`, `freezing_rain`, `snow`, `snow_grains`,
+`rain_showers`, `snow_showers`, `thunderstorm`, `thunderstorm_hail`,
+`unknown`.
+
+`weather_code` — исходный WMO-код Open-Meteo.
+
+### Метаданные
+
+```http
+GET /api/v1/index.json
+```
+
+Содержит версию API, время генерации, количество городов, единицы измерения и
+ссылки на эндпоинты.
+
+### Примеры
+
+```bash
+curl -s https://kostya4000.github.io/weather_service/api/v1/weather/moskva.json
+curl -s https://kostya4000.github.io/weather_service/api/v1/cities/index.json
+```
+
+## Локальная сборка
+
+Нужен только Python 3.10+ (стандартная библиотека, без pip-зависимостей).
+
+```bash
+# 1. (необязательно) Пересобрать data/cities.json из data/cities_ru.csv
+python3 scripts/prepare_cities.py
+
+# 2. Офлайн-тест сборки с mock API (1117 городов, 0 внешних запросов)
+python3 scripts/test_build.py
+
+# 3. Реальная сборка в dist/ (нужен доступ к api.open-meteo.com)
+python3 scripts/build_weather.py --out dist
+
+# 4. Локальный просмотр
+python3 -m http.server 8000 --directory dist
+```
+
+Скрипт `build_weather.py` поддерживает параметры `--api-url`, `--batch-size`
+(по умолчанию 100 городов на запрос), `--delay`, `--timeout`, `--retries`.
+
+## Публикация на GitHub Pages
+
+Workflow `.github/workflows/pages.yml` запускается на push в `main`, по
+расписанию каждые 30 минут и вручную (`workflow_dispatch`).
+
+Для публикации в настройках репозитория должно быть включено:
+**Settings → Pages → Build and deployment → Source: GitHub Actions**.
+После включения запустите workflow **Build and deploy weather service**
+(вкладка Actions → Run workflow) или сделайте push.
+
+## Структура репозитория
+
+```
+.
+├── .github/workflows/pages.yml   # сборка и деплой на GitHub Pages
+├── data/
+│   ├── cities_ru.csv             # исходный справочник hflabs/city
+│   ├── cities.json               # 1117 городов с id и координатами
+│   └── SOURCES.md                # источники и лицензии данных
+├── scripts/
+│   ├── prepare_cities.py         # CSV → cities.json
+│   ├── build_weather.py          # Open-Meteo → dist/ (сайт + API)
+│   └── test_build.py             # офлайн-тест с mock API
+├── site/
+│   ├── index.html                # веб-интерфейс поиска и погоды
+│   ├── app.js
+│   ├── style.css
+│   └── favicon.svg
+├── LICENSE                       # MIT (код)
+└── README.md
+```
+
+## Данные и лицензии
+
+- Погода: [Open-Meteo.com](https://open-meteo.com/) — бесплатный API без
+  ключа, данные по лицензии CC BY 4.0; сервис некоммерческий.
+- Города: справочник [hflabs/city](https://github.com/hflabs/city)
+  (1117 городов, Википедия + DaData.ru), лицензия CC BY-SA 4.0.
+  Подробнее в [`data/SOURCES.md`](data/SOURCES.md).
+- Код сервиса — MIT, см. [`LICENSE`](LICENSE).
