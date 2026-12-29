@@ -336,10 +336,17 @@ def main():
         default=DEFAULT_API_URL,
         help="Open-Meteo forecast endpoint",
     )
-    # Open-Meteo free tier allows up to 600 locations per minute. 600 + 517
-    # cities with a pause between batches stay within that limit.
-    parser.add_argument("--batch-size", type=int, default=600)
-    parser.add_argument("--delay", type=float, default=60.0, help="Pause between batches, seconds")
+    # Open-Meteo free tier allows 600 locations per minute and rejects very
+    # long GET URLs (HTTP 414), so batches of 300 are sent two at a time and
+    # the next pair waits until the minute window resets.
+    parser.add_argument("--batch-size", type=int, default=300)
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=65.0,
+        help="Wait in seconds when the next batch would exceed the minute limit",
+    )
+    parser.add_argument("--locations-per-minute", type=int, default=600)
     parser.add_argument("--timeout", type=float, default=90.0)
     parser.add_argument("--retries", type=int, default=5)
     args = parser.parse_args()
@@ -353,7 +360,22 @@ def main():
         for i in range(0, len(cities), args.batch_size)
     ]
     print(f"Fetching weather for {len(cities)} cities in {len(batches)} batches...")
+    locations_in_window = 0
     for index, batch in enumerate(batches, 1):
+        if (
+            args.locations_per_minute > 0
+            and locations_in_window + len(batch) > args.locations_per_minute
+            and locations_in_window > 0
+        ):
+            if args.delay > 0:
+                print(
+                    f"  Waiting {args.delay:.0f}s to respect Open-Meteo "
+                    f"{args.locations_per_minute} locations/min limit...",
+                    flush=True,
+                )
+                time.sleep(args.delay)
+            locations_in_window = 0
+
         print(
             f"  Batch {index}/{len(batches)}: {len(batch)} cities",
             flush=True,
@@ -363,18 +385,12 @@ def main():
             api_url=args.api_url,
             timeout=args.timeout,
             retries=args.retries,
-            delay=args.delay,
         )
         for city, raw in zip(batch, raw_items):
             weather_by_id[city["id"]] = normalize_city_weather(
                 city, raw, generated_at
             )
-        if index < len(batches) and args.delay > 0:
-            print(
-                f"  Waiting {args.delay:.0f}s to respect Open-Meteo rate limit...",
-                flush=True,
-            )
-            time.sleep(args.delay)
+        locations_in_window += len(batch)
 
     write_distribution(
         cities,
