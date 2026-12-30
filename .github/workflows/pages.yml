@@ -4,8 +4,10 @@ on:
   push:
     branches: [main]
   schedule:
-    # Weather is refreshed every 30 minutes (GitHub may delay scheduled runs).
-    - cron: "*/30 * * * *"
+    # GitHub scheduled workflows can be delayed by hours. Poll frequently and
+    # let scripts/should_build.py skip runs while published data is fresh
+    # (< 25 minutes old), so normal updates still happen about every 30 min.
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -21,28 +23,39 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      build: ${{ steps.freshness.outputs.build }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check published weather freshness
+        id: freshness
+        run: python3 scripts/should_build.py >> "$GITHUB_OUTPUT"
+
       - name: Set up Python
+        if: steps.freshness.outputs.build == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Offline build test
+        if: steps.freshness.outputs.build == 'true'
         run: python3 scripts/test_build.py
 
       - name: Fetch weather for all cities and build site
+        if: steps.freshness.outputs.build == 'true'
         run: python3 scripts/build_weather.py --out dist
 
       - name: Upload Pages artifact
+        if: steps.freshness.outputs.build == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.build == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

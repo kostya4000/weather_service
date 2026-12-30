@@ -7,7 +7,9 @@ GitHub Pages без серверной части и API-ключей.
 
 - Сайт: **https://kostya4000.github.io/weather_service/**
 - API: **https://kostya4000.github.io/weather_service/api/v1/**
-- Обновление: каждые 30 минут (по расписанию GitHub Actions)
+- Обновление: примерно каждые 30 минут (GitHub Actions проверяет свежесть
+  каждые 5 минут и пересобирает данные, если им больше 25 минут; сам планировщик
+  GitHub может задерживать запуски)
 - Города: `data/cities.json` (1117 городов, стабильные латинские `id`)
 
 > GitHub Pages отдаёт сайт только по HTTPS: HTTP-запросы получают
