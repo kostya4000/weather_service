@@ -31,7 +31,7 @@ GitHub Actions (scripts/build_weather.py)
   index.html, app.js, style.css, favicon.svg
   api/v1/index.json
   api/v1/cities/index.json
-  api/v1/nearest.tsv
+  api/v1/nearest.json
   api/v1/weather/<city-id>.json
         ↓
 GitHub Pages (artifact deploy)

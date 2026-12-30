@@ -282,13 +282,19 @@ def write_distribution(
     ]
     write_json(api_dir / "cities" / "index.json", city_index)
 
-    # Compact coordinate index for clients without TLS: one city per line as
-    # "lat,lon,id", so an embedded device can find the nearest city locally.
-    nearest = "".join(
-        f"{city['latitude']:.6f},{city['longitude']:.6f},{city['id']}\n"
-        for city in cities
+    # Compact coordinate index for clients without TLS: a JSON array with one
+    # "lat,lon,id" string per line, so an embedded device can stream it and
+    # find the nearest city locally. (A .json extension is required for
+    # githack to serve raw files over plain HTTP.)
+    nearest = (
+        "[\n"
+        + ",\n".join(
+            f'"{city["latitude"]:.6f},{city["longitude"]:.6f},{city["id"]}"'
+            for city in cities
+        )
+        + "\n]\n"
     )
-    (api_dir / "nearest.tsv").write_text(nearest, encoding="utf-8")
+    (api_dir / "nearest.json").write_text(nearest, encoding="utf-8")
 
     for city in cities:
         weather = weather_by_id.get(city["id"])
@@ -309,7 +315,7 @@ def write_distribution(
             "endpoints": {
                 "cities": "api/v1/cities/index.json",
                 "weather": "api/v1/weather/{id}.json",
-                "nearest": "api/v1/nearest.tsv",
+                "nearest": "api/v1/nearest.json",
             },
             "units": {
                 "temperature": "°C",
