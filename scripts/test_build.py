@@ -106,6 +106,9 @@ def main():
             index = json.loads((out / "api/v1/cities/index.json").read_text())
             assert len(index) == len(cities)
             assert len({c["id"] for c in index}) == len(cities)
+            nearest = (out / "api/v1/nearest.tsv").read_text().splitlines()
+            assert len(nearest) == len(cities)
+            assert nearest[0].count(",") == 2
 
             for city_id in ("moskva", "sankt-peterburg", "kirov"):
                 city = next(c for c in cities if c["id"] == city_id)

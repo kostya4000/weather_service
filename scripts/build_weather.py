@@ -282,6 +282,14 @@ def write_distribution(
     ]
     write_json(api_dir / "cities" / "index.json", city_index)
 
+    # Compact coordinate index for clients without TLS: one city per line as
+    # "lat,lon,id", so an embedded device can find the nearest city locally.
+    nearest = "".join(
+        f"{city['latitude']:.6f},{city['longitude']:.6f},{city['id']}\n"
+        for city in cities
+    )
+    (api_dir / "nearest.tsv").write_text(nearest, encoding="utf-8")
+
     for city in cities:
         weather = weather_by_id.get(city["id"])
         if weather is None:
@@ -301,6 +309,7 @@ def write_distribution(
             "endpoints": {
                 "cities": "api/v1/cities/index.json",
                 "weather": "api/v1/weather/{id}.json",
+                "nearest": "api/v1/nearest.tsv",
             },
             "units": {
                 "temperature": "°C",
