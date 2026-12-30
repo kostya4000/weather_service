@@ -19,6 +19,12 @@ GitHub Pages без серверной части и API-ключей.
 > `http://rawcdn.githack.com/kostya4000/weather_service/weather-data/...`,
 > например:
 > `http://rawcdn.githack.com/kostya4000/weather_service/weather-data/api/v1/weather/izhevsk.json`.
+>
+> `rawcdn.githack.com` кэширует содержимое ветки по пути (immutable), поэтому
+> workflow также публикует снимок в отдельную ветку `weather-data-YYYYMMDDHHMM`
+> на каждый получасовой слот UTC (`weather-data-202612300600` и т.п.) и удаляет
+> ветки старше 3 дней. Клиент без TLS читает ветку текущего/предыдущего слота,
+> чтобы получать свежие данные, а не закэшированный снимок.
 
 ## Как это работает
 

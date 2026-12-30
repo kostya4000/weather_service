@@ -60,17 +60,36 @@ jobs:
         with:
           path: dist
 
-      - name: Publish HTTP-readable data branch
+      - name: Publish HTTP-readable data branches
         if: steps.freshness.outputs.build == 'true'
         run: |
           cd dist
           git init -q
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q -b weather-data
+          # A per-half-hour branch keeps rawcdn.githack.com URLs fresh: CDN
+          # caching is immutable by path, so each slot gets its own path.
+          H=$(date -u +%H)
+          M=$(date -u +%M)
+          if [ "$M" -ge 30 ]; then M=30; else M=00; fi
+          SLOT="$(date -u +%Y%m%d)${H}${M}"
+          BRANCH="weather-data-${SLOT}"
+          REMOTE="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git checkout -q -b "$BRANCH"
           git add -A
           git commit -q -m "weather data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" weather-data
+          git push --force "$REMOTE" "HEAD:refs/heads/$BRANCH"
+          git push --force "$REMOTE" "HEAD:refs/heads/weather-data"
+          # Prune slot branches older than 3 days.
+          NOW=$(date -u +%s)
+          git ls-remote --heads "$REMOTE" | awk '{print $2}' | grep -E '^refs/heads/weather-data-[0-9]{12}$' | while read -r REF; do
+            NAME=${REF#refs/heads/}
+            S=${NAME#weather-data-}
+            TS=$(TZ=UTC date -d "${S:0:8} ${S:8:2}:${S:10:2}" +%s 2>/dev/null || echo "$NOW")
+            if [ $((NOW - TS)) -gt 259200 ]; then
+              git push "$REMOTE" --delete "$REF" || true
+            fi
+          done
 
   deploy:
     needs: build
