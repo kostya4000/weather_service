@@ -9,6 +9,11 @@ on:
     # (< 25 minutes old), so normal updates still happen about every 30 min.
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if published weather is fresh"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,6 +36,8 @@ jobs:
 
       - name: Check published weather freshness
         id: freshness
+        env:
+          MIN_AGE_MINUTES: ${{ inputs.force && '-1' || '25' }}
         run: python3 scripts/should_build.py >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
