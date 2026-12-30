@@ -13,9 +13,12 @@ GitHub Pages без серверной части и API-ключей.
 - Города: `data/cities.json` (1117 городов, стабильные латинские `id`)
 
 > GitHub Pages отдаёт сайт только по HTTPS: HTTP-запросы получают
-> `301 Moved Permanently` на HTTPS. Для ESP8266 с обычным `WiFiClient`
-> без TLS напрямую не подойдёт — нужен HTTPS/BearSSL или прокси/локальный
-> сервер.
+> `301 Moved Permanently` на HTTPS. Для устройств без TLS (ESP8266 или
+> сборки ESP32 без WiFiClientSecure) workflow дополнительно публикует те же
+> файлы в ветку `weather-data`; их можно читать по HTTP через
+> `http://rawcdn.githack.com/kostya4000/weather_service/weather-data/...`,
+> например:
+> `http://rawcdn.githack.com/kostya4000/weather_service/weather-data/api/v1/weather/izhevsk.json`.
 
 ## Как это работает
 
