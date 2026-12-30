@@ -177,7 +177,13 @@ python3 -m http.server 8000 --directory dist
 ## Публикация на GitHub Pages
 
 Workflow `.github/workflows/pages.yml` запускается на push в `main`, по
-расписанию каждые 30 минут и вручную (`workflow_dispatch`).
+расписанию каждые 5 минут и вручную (`workflow_dispatch`).
+`scripts/should_build.py` проверяет `generated_at` опубликованного
+`api/v1/index.json`: если данным меньше 25 минут, сборка и деплой
+пропускаются. Так как GitHub Actions `schedule` может задерживать запуски на
+часы (особенно в 2026 году), частый опрос повышает шанс своевременного
+обновления; для строгого расписания нужен внешний триггер, вызывающий
+`workflow_dispatch`.
 
 Для публикации в настройках репозитория должно быть включено:
 **Settings → Pages → Build and deployment → Source: GitHub Actions**.
