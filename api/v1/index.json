@@ -1,0 +1,21 @@
+{
+  "name": "Russian Cities Weather Service",
+  "version": "1",
+  "generated_at": "2027-01-01T22:53:08Z",
+  "source": "Open-Meteo",
+  "source_url": "https://open-meteo.com/",
+  "cities_count": 1117,
+  "base_url": "https://kostya4000.github.io/weather_service",
+  "endpoints": {
+    "cities": "api/v1/cities/index.json",
+    "weather": "api/v1/weather/{id}.json",
+    "nearest": "api/v1/nearest.json"
+  },
+  "units": {
+    "temperature": "°C",
+    "wind": "m/s",
+    "humidity": "%",
+    "precipitation_probability": "%"
+  },
+  "update_interval_minutes": 30
+}
